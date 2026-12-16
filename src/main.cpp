@@ -372,7 +372,6 @@ void handleTurnSignals() {
   static bool lastRightState = false;
   static unsigned long leftPressTime = 0;
   static unsigned long rightPressTime = 0;
-  static unsigned long hazardStartTime = 0;
 
   bool leftState = inputActive(PIN_TURNL);
   bool rightState = inputActive(PIN_TURNR);
@@ -517,22 +516,8 @@ void handleStart() {
 }
 
 void handleHorn() {
-  static bool lastHornState = false;
-  static unsigned long hornHoldStart = 0;
-
-  bool hornState = inputActive(PIN_HORN);
-  
-  if (hornState && !lastHornState) {
-    hornHoldStart = millis();
-  }
-
-  // Setup mode entry: hold horn while switching ignition on
-  if (hornState && !ignitionOn) {
-    // Will be handled in setup entry check
-  }
-
-  hornPressed = hornState;
-  lastHornState = hornState;
+  // Setup mode entry (horn held at ignition on) is checked in setup().
+  hornPressed = inputActive(PIN_HORN);
 }
 
 void handleBrake() {
