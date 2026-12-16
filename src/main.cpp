@@ -1,38 +1,6 @@
 #include <Arduino.h>
 
-// ============================================================================
-// PIN DEFINITIONS
-// ============================================================================
-
-// Inputs (12 total) - switch to ground
-#define PIN_LOCK     46    // Ignition lock (connects to +12V)
-#define PIN_TURNL    47    // Turn left
-#define PIN_TURNR    48    // Turn right
-#define PIN_LIGHT    21    // Light control
-#define PIN_START    22    // Starter button
-#define PIN_HORN     23    // Horn button
-#define PIN_BRAKE    1     // Brake switch (front/rear parallel)
-#define PIN_KILL     2     // Kill switch
-#define PIN_STAND    3     // Side stand switch
-#define PIN_AUX1     4     // Auxiliary input 1
-#define PIN_AUX2     5     // Auxiliary input 2
-#define PIN_SPEED    6     // Speed sensor (optional, on AUX2 when used)
-
-// Outputs (10 total) - switch +12V, loads connected to ground
-#define PIN_TURNL_OUT    9   // Left turn indicator
-#define PIN_TURNR_OUT   10   // Right turn indicator
-#define PIN_LIGHT_OUT   11   // Low beam
-#define PIN_HIBEAM_OUT  12   // High beam
-#define PIN_BRAKE_OUT   13   // Brake light
-#define PIN_HORN_OUT    41   // Horn relay
-#define PIN_START_OUT1  44   // Starter output 1 (2 wires for 30A)
-#define PIN_START_OUT2  45   // Starter output 2
-#define PIN_IGN_OUT     42   // Ignition system
-#define PIN_AUX1_OUT    43   // Auxiliary output 1
-#define PIN_AUX2_OUT    40   // Auxiliary output 2
-
-// Status LED pins (if available)
-#define LED_STATUS     2    // Built-in LED or status indicator
+#include "board.h"  // pin map and output polarity of the selected board
 
 // ============================================================================
 // CONFIGURATION STRUCTURES
@@ -135,19 +103,46 @@ const unsigned long DEBOUNCE_DELAY = 50;
 // HELPER FUNCTIONS
 // ============================================================================
 
+// Pins that are PIN_NC (no channel on this board) are skipped by all helpers.
+const uint8_t OUTPUT_ON_LEVEL  = BOARD_OUTPUT_ACTIVE_LOW ? LOW : HIGH;
+const uint8_t OUTPUT_OFF_LEVEL = BOARD_OUTPUT_ACTIVE_LOW ? HIGH : LOW;
+
 inline void outputOn(int pin) {
-  digitalWrite(pin, HIGH);  // Outputs switch +12V
+  if (pin == PIN_NC) return;
+  digitalWrite(pin, OUTPUT_ON_LEVEL);  // Outputs switch +12V
 }
 
 inline void outputOff(int pin) {
-  digitalWrite(pin, LOW);
+  if (pin == PIN_NC) return;
+  digitalWrite(pin, OUTPUT_OFF_LEVEL);
 }
 
 inline bool inputActive(int pin) {
-  if (pin == PIN_LOCK) {
-    return digitalRead(pin) == HIGH;  // LOCK connects to +12V
-  }
-  return digitalRead(pin) == LOW;  // All other inputs switch to ground
+  if (pin == PIN_NC) return false;
+  return digitalRead(pin) == LOW;  // Inputs switch to ground
+}
+
+inline bool lockActive() {
+#if BOARD_HAS_LOCK_INPUT
+  return digitalRead(PIN_LOCK) == HIGH;  // LOCK connects to +12V
+#else
+  return true;  // board is powered through the key: running means key on
+#endif
+}
+
+// Write the OFF level before switching the pin to output, so an output never
+// glitches on at boot (on an active-low board pinMode alone would drive LOW =
+// on). The second write covers cores that ignore writes to non-output pins.
+inline void setupOutput(int pin) {
+  if (pin == PIN_NC) return;
+  digitalWrite(pin, OUTPUT_OFF_LEVEL);
+  pinMode(pin, OUTPUT);
+  digitalWrite(pin, OUTPUT_OFF_LEVEL);
+}
+
+inline void setupInput(int pin, uint8_t mode) {
+  if (pin == PIN_NC) return;
+  pinMode(pin, mode);
 }
 
 // Forward declarations
@@ -351,7 +346,7 @@ void updateAuxOutputs() {
 
 void handleLock() {
   static bool lastLockState = false;
-  bool lockState = inputActive(PIN_LOCK);
+  bool lockState = lockActive();
 
   if (lockState != lastLockState) {
     lastLockState = lockState;
@@ -633,46 +628,35 @@ void setup() {
   delay(1000);
   Serial.println("mo.unit emulator starting...");
 
-  // Configure input pins
-  pinMode(PIN_LOCK, INPUT_PULLDOWN);
-  pinMode(PIN_TURNL, INPUT_PULLUP);
-  pinMode(PIN_TURNR, INPUT_PULLUP);
-  pinMode(PIN_LIGHT, INPUT_PULLUP);
-  pinMode(PIN_START, INPUT_PULLUP);
-  pinMode(PIN_HORN, INPUT_PULLUP);
-  pinMode(PIN_BRAKE, INPUT_PULLUP);
-  pinMode(PIN_KILL, INPUT_PULLUP);
-  pinMode(PIN_STAND, INPUT_PULLUP);
-  pinMode(PIN_AUX1, INPUT_PULLUP);
-  pinMode(PIN_AUX2, INPUT_PULLUP);
-  pinMode(PIN_SPEED, INPUT_PULLUP);
+  // Configure input pins (PIN_NC entries are skipped)
+#if BOARD_HAS_LOCK_INPUT
+  setupInput(PIN_LOCK, INPUT_PULLDOWN);
+#endif
+  setupInput(PIN_TURNL, INPUT_PULLUP);
+  setupInput(PIN_TURNR, INPUT_PULLUP);
+  setupInput(PIN_LIGHT, INPUT_PULLUP);
+  setupInput(PIN_START, INPUT_PULLUP);
+  setupInput(PIN_HORN, INPUT_PULLUP);
+  setupInput(PIN_BRAKE, INPUT_PULLUP);
+  setupInput(PIN_KILL, INPUT_PULLUP);
+  setupInput(PIN_STAND, INPUT_PULLUP);
+  setupInput(PIN_AUX1, INPUT_PULLUP);
+  setupInput(PIN_AUX2, INPUT_PULLUP);
+  setupInput(PIN_SPEED, INPUT_PULLUP);
 
-  // Configure output pins
-  pinMode(PIN_TURNL_OUT, OUTPUT);
-  pinMode(PIN_TURNR_OUT, OUTPUT);
-  pinMode(PIN_LIGHT_OUT, OUTPUT);
-  pinMode(PIN_HIBEAM_OUT, OUTPUT);
-  pinMode(PIN_BRAKE_OUT, OUTPUT);
-  pinMode(PIN_HORN_OUT, OUTPUT);
-  pinMode(PIN_START_OUT1, OUTPUT);
-  pinMode(PIN_START_OUT2, OUTPUT);
-  pinMode(PIN_IGN_OUT, OUTPUT);
-  pinMode(PIN_AUX1_OUT, OUTPUT);
-  pinMode(PIN_AUX2_OUT, OUTPUT);
+  // Configure output pins, all OFF
+  setupOutput(PIN_TURNL_OUT);
+  setupOutput(PIN_TURNR_OUT);
+  setupOutput(PIN_LIGHT_OUT);
+  setupOutput(PIN_HIBEAM_OUT);
+  setupOutput(PIN_BRAKE_OUT);
+  setupOutput(PIN_HORN_OUT);
+  setupOutput(PIN_START_OUT1);
+  setupOutput(PIN_START_OUT2);
+  setupOutput(PIN_IGN_OUT);
+  setupOutput(PIN_AUX1_OUT);
+  setupOutput(PIN_AUX2_OUT);
   pinMode(LED_STATUS, OUTPUT);
-
-  // Initialize all outputs to OFF
-  outputOff(PIN_TURNL_OUT);
-  outputOff(PIN_TURNR_OUT);
-  outputOff(PIN_LIGHT_OUT);
-  outputOff(PIN_HIBEAM_OUT);
-  outputOff(PIN_BRAKE_OUT);
-  outputOff(PIN_HORN_OUT);
-  outputOff(PIN_START_OUT1);
-  outputOff(PIN_START_OUT2);
-  outputOff(PIN_IGN_OUT);
-  outputOff(PIN_AUX1_OUT);
-  outputOff(PIN_AUX2_OUT);
   digitalWrite(LED_STATUS, LOW);
 
   // Cold start initialization - LED test sequence
